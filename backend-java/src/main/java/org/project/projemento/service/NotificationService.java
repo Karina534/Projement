@@ -128,8 +128,8 @@ public class NotificationService {
                 task,
                 NotificationType.TASK_STATUS_CHANGED,
                 "Статус задачи изменён",
-                actor.getUsername() + " переместил задачу \"" + task.getTitle() + "\" из "
-                        + oldStatus.getTitle() + " в " + newStatus.getTitle()
+                actor.getUsername() + " переместил задачу \"" + task.getTitle() + "\" из \""
+                        + oldStatus.getTitle() + "\" в \"" + newStatus.getTitle() + "\""
         );
     }
 
