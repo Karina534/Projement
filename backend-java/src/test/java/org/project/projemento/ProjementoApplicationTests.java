@@ -206,6 +206,182 @@ class ProjementoApplicationTests {
     }
 
     @Test
+    void notificationsFlowWorks() throws Exception {
+        register("notify-owner", "notify-owner@example.com", "secret123");
+        Map<String, Object> member = register("notify-member", "notify-member@example.com", "secret123");
+
+        String ownerToken = login("notify-owner@example.com", "secret123");
+        String memberToken = login("notify-member@example.com", "secret123");
+
+        var projectResult = mockMvc.perform(post("/api/v1/projects")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Notifications project"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long projectId = idFrom(projectResult.getResponse().getContentAsByteArray());
+
+        mockMvc.perform(post("/api/v1/projects/{projectId}/members", projectId)
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "notify-member@example.com"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        var taskResult = mockMvc.perform(post("/api/v1/projects/{projectId}/tasks", projectId)
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Check notification delivery",
+                                  "assigneeId": %d
+                                }
+                                """.formatted(((Number) member.get("id")).longValue())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long taskId = idFrom(taskResult.getResponse().getContentAsByteArray());
+
+        mockMvc.perform(patch("/api/v1/projects/{projectId}/tasks/{taskId}", projectId, taskId)
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Check notification delivery v2",
+                                  "deadline": "2026-06-30",
+                                  "priority": "HIGH"
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/v1/projects/{projectId}/tasks/{taskId}", projectId, taskId)
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Check notification delivery v2"
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/v1/projects/{projectId}/tasks/{taskId}/status", projectId, taskId)
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "status": "IN_PROGRESS"
+                                }
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/projects/{projectId}/tasks/{taskId}/comments", projectId, taskId)
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "content": "Please take a look"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        var notificationsResult = mockMvc.perform(get("/api/v1/notifications")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(5))
+                .andExpect(jsonPath("$[0].type").value("TASK_COMMENT_ADDED"))
+                .andExpect(jsonPath("$[0].actor.email").value("notify-owner@example.com"))
+                .andExpect(jsonPath("$[0].projectId").value(projectId))
+                .andExpect(jsonPath("$[0].taskId").value(taskId))
+                .andExpect(jsonPath("$[1].type").value("TASK_STATUS_CHANGED"))
+                .andExpect(jsonPath("$[2].type").value("TASK_UPDATED"))
+                .andExpect(jsonPath("$[3].type").value("TASK_ASSIGNED"))
+                .andExpect(jsonPath("$[4].type").value("PROJECT_MEMBER_ADDED"))
+                .andReturn();
+
+        Long firstNotificationId = idFromList(notificationsResult.getResponse().getContentAsByteArray(), 0);
+
+        mockMvc.perform(get("/api/v1/notifications")
+                        .param("size", "2")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].type").value("TASK_COMMENT_ADDED"))
+                .andExpect(jsonPath("$[1].type").value("TASK_STATUS_CHANGED"));
+
+        mockMvc.perform(get("/api/v1/notifications")
+                        .param("page", "1")
+                        .param("size", "2")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].type").value("TASK_UPDATED"))
+                .andExpect(jsonPath("$[1].type").value("TASK_ASSIGNED"));
+
+        mockMvc.perform(get("/api/v1/notifications")
+                        .param("size", "101")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/v1/notifications/unread-count")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(5));
+
+        mockMvc.perform(patch("/api/v1/notifications/{notificationId}/read", firstNotificationId)
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.readAt").isString());
+
+        mockMvc.perform(get("/api/v1/notifications")
+                        .param("unreadOnly", "true")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4));
+
+        mockMvc.perform(patch("/api/v1/notifications/read-all")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/v1/notifications/unread-count")
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(0));
+
+        mockMvc.perform(post("/api/v1/projects/{projectId}/tasks/{taskId}/comments", projectId, taskId)
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "content": "I am taking this one"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        var ownerNotificationsResult = mockMvc.perform(get("/api/v1/notifications")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].type").value("TASK_COMMENT_ADDED"))
+                .andReturn();
+        Long ownerNotificationId = idFromList(ownerNotificationsResult.getResponse().getContentAsByteArray(), 0);
+
+        mockMvc.perform(patch("/api/v1/notifications/{notificationId}/read", ownerNotificationId)
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/v1/notifications/unread-count")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(1));
+    }
+
+    @Test
     void swaggerOpenApiIsAvailableAndDocumentsSecurity() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
@@ -213,7 +389,8 @@ class ProjementoApplicationTests {
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
                 .andExpect(jsonPath("$.components.securitySchemes.basicAuth.scheme").value("basic"))
                 .andExpect(jsonPath("$.paths['/api/v1/projects']").exists())
-                .andExpect(jsonPath("$.paths['/api/v1/projects/{projectId}/board']").exists());
+                .andExpect(jsonPath("$.paths['/api/v1/projects/{projectId}/board']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/notifications']").exists());
 
         mockMvc.perform(get("/swagger-ui/index.html"))
                 .andExpect(status().isOk());
@@ -358,5 +535,13 @@ class ProjementoApplicationTests {
                 }
         );
         return ((Number) body.get("id")).longValue();
+    }
+
+    private Long idFromList(byte[] content, int index) throws Exception {
+        return ((Number) objectMapper.readValue(
+                content,
+                new TypeReference<java.util.List<Map<String, Object>>>() {
+                }
+        ).get(index).get("id")).longValue();
     }
 }

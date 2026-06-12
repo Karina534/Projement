@@ -35,9 +35,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -49,6 +51,7 @@ public class ProjectService {
     private final BoardColumnRepository boardColumnRepository;
     private final TaskRepository taskRepository;
     private final TaskCommentRepository taskCommentRepository;
+    private final NotificationService notificationService;
 
     public ProjectService(UserRepository userRepository,
                           ProjectRepository projectRepository,
@@ -56,7 +59,8 @@ public class ProjectService {
                           ProjectBoardRepository projectBoardRepository,
                           BoardColumnRepository boardColumnRepository,
                           TaskRepository taskRepository,
-                          TaskCommentRepository taskCommentRepository) {
+                          TaskCommentRepository taskCommentRepository,
+                          NotificationService notificationService) {
         this.userRepository = userRepository;
         this.projectRepository = projectRepository;
         this.projectMemberRepository = projectMemberRepository;
@@ -64,6 +68,7 @@ public class ProjectService {
         this.boardColumnRepository = boardColumnRepository;
         this.taskRepository = taskRepository;
         this.taskCommentRepository = taskCommentRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -97,14 +102,15 @@ public class ProjectService {
         Project project = getAccessibleProject(projectId, userEmail);
         requireOwner(projectId, userEmail);
 
+        User actor = getUserByEmail(userEmail);
         User user = getUserByEmail(request.email());
         if (projectMemberRepository.existsByProjectIdAndUserId(projectId, user.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "User is already a project member");
         }
 
-        return toProjectMemberResponse(projectMemberRepository.save(
-                new ProjectMember(project, user, ProjectMemberRole.MEMBER)
-        ));
+        ProjectMember projectMember = projectMemberRepository.save(new ProjectMember(project, user, ProjectMemberRole.MEMBER));
+        notificationService.notifyProjectMemberAdded(user, actor, project);
+        return toProjectMemberResponse(projectMember);
     }
 
     @Transactional(readOnly = true)
@@ -134,6 +140,7 @@ public class ProjectService {
     @Transactional
     public TaskResponse createTask(Long projectId, TaskCreateRequest request, String userEmail) {
         Project project = getAccessibleProject(projectId, userEmail);
+        User actor = getUserByEmail(userEmail);
         BoardColumnType status = request.status() == null ? BoardColumnType.BACKLOG : request.status();
         BoardColumn column = getColumn(projectId, status);
         User assignee = getAssignee(projectId, request.assigneeId());
@@ -148,41 +155,64 @@ public class ProjectService {
                 request.priority() == null ? TaskPriority.MEDIUM : request.priority()
         ));
 
+        notificationService.notifyTaskAssigned(assignee, actor, task);
         return toTaskResponse(task);
     }
 
     @Transactional
     public TaskResponse updateTask(Long projectId, Long taskId, TaskUpdateRequest request, String userEmail) {
         getAccessibleProject(projectId, userEmail);
+        User actor = getUserByEmail(userEmail);
         Task task = getTask(projectId, taskId);
+        User oldAssignee = task.getAssignee();
+        List<String> updatedFields = new ArrayList<>();
 
         if (request.title() != null) {
             if (request.title().isBlank()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Task title is required");
             }
+            if (!Objects.equals(task.getTitle(), request.title().trim())) {
+                updatedFields.add("title");
+            }
             task.setTitle(request.title().trim());
         }
         if (request.description() != null) {
+            if (!Objects.equals(task.getDescription(), request.description())) {
+                updatedFields.add("description");
+            }
             task.setDescription(request.description());
         }
         if (request.assigneeId() != null) {
             task.setAssignee(getAssignee(projectId, request.assigneeId()));
         }
         if (request.deadline() != null) {
+            if (!Objects.equals(task.getDeadline(), request.deadline())) {
+                updatedFields.add("deadline");
+            }
             task.setDeadline(request.deadline());
         }
         if (request.priority() != null) {
+            if (task.getPriority() != request.priority()) {
+                updatedFields.add("priority");
+            }
             task.setPriority(request.priority());
         }
 
+        if (assigneeChanged(oldAssignee, task.getAssignee())) {
+            notificationService.notifyTaskAssigned(task.getAssignee(), actor, task);
+        }
+        notificationService.notifyTaskUpdated(task.getAssignee(), actor, task, updatedFields);
         return toTaskResponse(task);
     }
 
     @Transactional
     public TaskResponse updateTaskStatus(Long projectId, Long taskId, TaskStatusUpdateRequest request, String userEmail) {
         getAccessibleProject(projectId, userEmail);
+        User actor = getUserByEmail(userEmail);
         Task task = getTask(projectId, taskId);
+        BoardColumnType oldStatus = task.getColumn().getType();
         task.setColumn(getColumn(projectId, request.status()));
+        notificationService.notifyTaskStatusChanged(task.getAssignee(), actor, task, oldStatus, request.status());
         return toTaskResponse(task);
     }
 
@@ -201,6 +231,7 @@ public class ProjectService {
         User author = getUserByEmail(userEmail);
 
         TaskComment comment = taskCommentRepository.save(new TaskComment(task, author, request.content().trim()));
+        notificationService.notifyTaskCommentAdded(task, author);
         return toCommentResponse(comment);
     }
 
@@ -244,6 +275,13 @@ public class ProjectService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Assignee must be a project member");
         }
         return assignee;
+    }
+
+    private boolean assigneeChanged(User oldAssignee, User newAssignee) {
+        if (oldAssignee == null || newAssignee == null) {
+            return oldAssignee != newAssignee;
+        }
+        return !oldAssignee.getId().equals(newAssignee.getId());
     }
 
     private User getUserByEmail(String email) {
