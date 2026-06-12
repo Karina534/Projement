@@ -33,10 +33,10 @@ public class NotificationService {
     @Transactional(readOnly = true)
     public List<NotificationResponse> listNotifications(String userEmail, boolean unreadOnly, int page, int size) {
         if (page < 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must not be negative");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Номер страницы не может быть отрицательным");
         }
         if (size < 1 || size > MAX_PAGE_SIZE) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Size must be between 1 and " + MAX_PAGE_SIZE);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Размер должен быть от 1 до " + MAX_PAGE_SIZE);
         }
         PageRequest pageRequest = PageRequest.of(
                 page,
@@ -62,7 +62,7 @@ public class NotificationService {
     @Transactional
     public NotificationResponse markRead(Long notificationId, String userEmail) {
         Notification notification = notificationRepository.findByIdAndRecipientEmail(notificationId, userEmail)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Notification not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Уведомление не найдено"));
         notification.markRead();
         return toResponse(notification);
     }
@@ -80,8 +80,8 @@ public class NotificationService {
                 project,
                 null,
                 NotificationType.PROJECT_MEMBER_ADDED,
-                "You were added to a project",
-                actor.getUsername() + " added you to project \"" + project.getName() + "\""
+                "Вас добавили в проект",
+                actor.getUsername() + " добавил вас в проект \"" + project.getName() + "\""
         );
     }
 
@@ -93,8 +93,8 @@ public class NotificationService {
                 task.getProject(),
                 task,
                 NotificationType.TASK_ASSIGNED,
-                "Task assigned to you",
-                actor.getUsername() + " assigned you task \"" + task.getTitle() + "\""
+                "Вам назначена задача",
+                actor.getUsername() + " назначил вам задачу \"" + task.getTitle() + "\""
         );
     }
 
@@ -109,9 +109,9 @@ public class NotificationService {
                 task.getProject(),
                 task,
                 NotificationType.TASK_UPDATED,
-                "Task updated",
-                actor.getUsername() + " updated " + String.join(", ", updatedFields)
-                        + " in task \"" + task.getTitle() + "\""
+                "Задача обновлена",
+                actor.getUsername() + " обновил " + String.join(", ", updatedFields)
+                        + " в задаче \"" + task.getTitle() + "\""
         );
     }
 
@@ -127,9 +127,9 @@ public class NotificationService {
                 task.getProject(),
                 task,
                 NotificationType.TASK_STATUS_CHANGED,
-                "Task status changed",
-                actor.getUsername() + " moved task \"" + task.getTitle() + "\" from "
-                        + oldStatus + " to " + newStatus
+                "Статус задачи изменён",
+                actor.getUsername() + " переместил задачу \"" + task.getTitle() + "\" из "
+                        + oldStatus.getTitle() + " в " + newStatus.getTitle()
         );
     }
 
@@ -151,8 +151,8 @@ public class NotificationService {
                 task.getProject(),
                 task,
                 NotificationType.TASK_COMMENT_ADDED,
-                "New task comment",
-                actor.getUsername() + " commented on task \"" + task.getTitle() + "\""
+                "Новый комментарий",
+                actor.getUsername() + " прокомментировал задачу \"" + task.getTitle() + "\""
         );
     }
 

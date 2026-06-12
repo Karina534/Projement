@@ -41,5 +41,17 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: projemento-frontend:latest
+    container_name: projemento-frontend
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    depends_on:
+      - backend-java
+    restart: unless-stopped
+
 volumes:
   postgres_data:

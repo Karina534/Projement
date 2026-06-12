@@ -105,7 +105,7 @@ public class ProjectService {
         User actor = getUserByEmail(userEmail);
         User user = getUserByEmail(request.email());
         if (projectMemberRepository.existsByProjectIdAndUserId(projectId, user.getId())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "User is already a project member");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Пользователь уже является участником проекта");
         }
 
         ProjectMember projectMember = projectMemberRepository.save(new ProjectMember(project, user, ProjectMemberRole.MEMBER));
@@ -117,7 +117,7 @@ public class ProjectService {
     public BoardResponse getBoard(Long projectId, String userEmail) {
         getAccessibleProject(projectId, userEmail);
         ProjectBoard board = projectBoardRepository.findByProjectId(projectId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project board not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Доска проекта не найдена"));
         List<Task> tasks = taskRepository.findByProjectIdOrderByCreatedAtDesc(projectId);
         Map<Long, List<TaskResponse>> tasksByColumnId = tasks.stream()
                 .collect(Collectors.groupingBy(task -> task.getColumn().getId(),
@@ -128,7 +128,7 @@ public class ProjectService {
                 .map(column -> new BoardColumnResponse(
                         column.getId(),
                         column.getType(),
-                        column.getTitle(),
+                        column.getType().getTitle(),
                         column.getPosition(),
                         tasksByColumnId.getOrDefault(column.getId(), List.of())
                 ))
@@ -169,7 +169,7 @@ public class ProjectService {
 
         if (request.title() != null) {
             if (request.title().isBlank()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Task title is required");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Название задачи обязательно");
             }
             if (!Objects.equals(task.getTitle(), request.title().trim())) {
                 updatedFields.add("title");
@@ -246,23 +246,23 @@ public class ProjectService {
 
     private Project getAccessibleProject(Long projectId, String userEmail) {
         return projectRepository.findAccessibleByIdAndUserEmail(projectId, userEmail)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Проект не найден"));
     }
 
     private void requireOwner(Long projectId, String userEmail) {
         if (!projectMemberRepository.existsByProjectIdAndUserEmailAndRole(projectId, userEmail, ProjectMemberRole.OWNER)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only project owner can perform this action");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Только владелец проекта может выполнять это действие");
         }
     }
 
     private BoardColumn getColumn(Long projectId, BoardColumnType status) {
         return boardColumnRepository.findByBoardProjectIdAndType(projectId, status)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Task status is not available on project board"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Статус задачи недоступен на доске проекта"));
     }
 
     private Task getTask(Long projectId, Long taskId) {
         return taskRepository.findByIdAndProjectId(taskId, projectId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Task not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Задача не найдена"));
     }
 
     private User getAssignee(Long projectId, Long assigneeId) {
@@ -270,9 +270,9 @@ public class ProjectService {
             return null;
         }
         User assignee = userRepository.findById(assigneeId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Assignee not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Исполнитель не найден"));
         if (!projectMemberRepository.existsByProjectIdAndUserId(projectId, assigneeId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Assignee must be a project member");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Исполнитель должен быть участником проекта");
         }
         return assignee;
     }
@@ -286,7 +286,7 @@ public class ProjectService {
 
     private User getUserByEmail(String email) {
         return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Пользователь не найден"));
     }
 
     private ProjectResponse toProjectResponse(Project project) {

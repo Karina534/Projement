@@ -1,11 +1,11 @@
 package org.project.projemento.domain.enums;
 
 public enum BoardColumnType {
-    BACKLOG("Backlog", 0),
-    TODO("To Do", 1),
-    IN_PROGRESS("In Progress", 2),
-    REVIEW("Review", 3),
-    DONE("Done", 4);
+    BACKLOG("Бэклог", 0),
+    TODO("К выполнению", 1),
+    IN_PROGRESS("В работе", 2),
+    REVIEW("На проверке", 3),
+    DONE("Готово", 4);
 
     private final String title;
     private final int position;

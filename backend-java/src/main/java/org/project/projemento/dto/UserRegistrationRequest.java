@@ -5,16 +5,16 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 public record UserRegistrationRequest(
-        @NotBlank(message = "Username is required")
-        @Size(min = 3, max = 50, message = "Username must be between {min} and {max} characters")
+        @NotBlank(message = "Имя пользователя обязательно")
+        @Size(min = 3, max = 50, message = "Имя пользователя должно быть от {min} до {max} символов")
         String username,
 
-        @NotBlank(message = "Email is required")
-        @Email(message = "Invalid email format")
+        @NotBlank(message = "Email обязателен")
+        @Email(message = "Неверный формат email")
         String email,
 
-        @NotBlank(message = "Password is required")
-        @Size(min = 6, max = 72, message = "Password must be between {min} and {max} characters")
+        @NotBlank(message = "Пароль обязателен")
+        @Size(min = 6, max = 72, message = "Пароль должен быть от {min} до {max} символов")
         String password
 ) {
 }

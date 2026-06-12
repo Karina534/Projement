@@ -84,7 +84,7 @@ public class RequestJwtTokenFilter extends OncePerRequestFilter {
                 }
             }
 
-            throw new AccessDeniedException("User must be authenticated");
+            throw new AccessDeniedException("Пользователь должен быть аутентифицирован");
         }
 
         filterChain.doFilter(request, response);

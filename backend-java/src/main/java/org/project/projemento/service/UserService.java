@@ -24,7 +24,7 @@ public class UserService {
     @Transactional
     public UserResponse register(UserRegistrationRequest request) {
         if (userRepository.findByEmail(request.email()).isPresent()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "User with this email already exists");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Пользователь с таким email уже существует");
         }
 
         User user = new User(
@@ -41,7 +41,7 @@ public class UserService {
     public UserResponse getByEmail(String email) {
         return userRepository.findByEmail(email)
                 .map(this::toResponse)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Пользователь не найден"));
     }
 
     private UserResponse toResponse(User user) {
